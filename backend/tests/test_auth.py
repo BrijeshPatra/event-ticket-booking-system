@@ -38,3 +38,26 @@ def test_register_user(client, db_session):
         "TestPassword123!",
         user.hashed_password
     )
+
+
+def test_register_duplicate_email(client):
+    payload = {
+        "name": "Test User",
+        "email": "duplicate@example.com",
+        "password": "TestPassword123!"
+    }
+
+    first_response = client.post(
+        "/api/auth/register",
+        json=payload
+    )
+
+    assert first_response.status_code == 201
+
+    second_response = client.post(
+        "/api/auth/register",
+        json=payload
+    )
+
+    assert second_response.status_code == 409
+    assert second_response.json()["detail"] == "Email already registered"

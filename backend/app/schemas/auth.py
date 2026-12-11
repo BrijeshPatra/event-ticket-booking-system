@@ -1,11 +1,31 @@
 
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    StringConstraints,
+    Field
+)
 
 
 class RegisterRequest(BaseModel):
-    name: str
-    email: str
-    password: str
+    name: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=100
+        )
+    ]
+
+    email: EmailStr = Field(max_length=255)
+
+    password: str = Field(
+        min_length=8,
+        max_length=128
+    )
 
 
 class RegisterResponse(BaseModel):

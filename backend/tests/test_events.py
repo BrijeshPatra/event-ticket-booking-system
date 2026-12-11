@@ -170,3 +170,122 @@ def test_invalid_event_data_rejected(
     )
 
     assert response.status_code == 422
+
+
+def test_list_upcoming_events(
+    client, user_headers, event_payload, db_session
+):
+    future_event = Event(
+        **{
+            **event_payload,
+            "event_code": "FUTURE001",
+            "event_datetime": datetime.now(timezone.utc)
+            + timedelta(days=7)
+        }
+    )
+
+    past_event = Event(
+        **{
+            **event_payload,
+            "event_code": "PAST001",
+            "event_datetime": datetime.now(timezone.utc)
+            - timedelta(days=7)
+        }
+    )
+
+    db_session.add_all([future_event, past_event])
+    db_session.commit()
+
+    response = client.get(
+        "/api/events",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["event_code"] == "FUTURE001"
+
+
+def test_list_events_when_empty(client, user_headers):
+    response = client.get(
+        "/api/events",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_unauthenticated_user_cannot_list_events(client):
+    response = client.get("/api/events")
+
+    assert response.status_code == 401
+
+
+def test_upcoming_events_sorted_by_date(
+    client, user_headers, event_payload, db_session
+):
+    now = datetime.now(timezone.utc)
+
+    later_event = Event(
+        **{
+            **event_payload,
+            "event_code": "LATER001",
+            "event_datetime": now + timedelta(days=10)
+        }
+    )
+
+    earlier_event = Event(
+        **{
+            **event_payload,
+            "event_code": "EARLY001",
+            "event_datetime": now + timedelta(days=2)
+        }
+    )
+
+    db_session.add_all([later_event, earlier_event])
+    db_session.commit()
+
+    response = client.get(
+        "/api/events",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 2
+    assert data[0]["event_code"] == "EARLY001"
+    assert data[1]["event_code"] == "LATER001"
+
+
+def test_sold_out_event_is_listed(
+    client, user_headers, event_payload, db_session
+):
+    event = Event(
+        **{
+            **event_payload,
+            "event_datetime": datetime.now(timezone.utc)
+            + timedelta(days=7),
+            "seats_available": 0
+        }
+    )
+
+    db_session.add(event)
+    db_session.commit()
+
+    response = client.get(
+        "/api/events",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["seats_available"] == 0

@@ -176,3 +176,32 @@ def test_register_field_boundaries(client, invalid_fields):
     assert response.status_code == 422
 
 
+def test_login_success(client):
+    registration_response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Login User",
+            "email": "login@example.com",
+            "password": "TestPassword123!"
+        }
+    )
+
+    assert registration_response.status_code == 201
+
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "login@example.com",
+            "password": "TestPassword123!"
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert "access_token" in data
+    assert data["access_token"]
+    assert data["token_type"] == "bearer"
+
+

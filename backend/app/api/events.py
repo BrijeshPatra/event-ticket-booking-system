@@ -9,6 +9,10 @@ from app.schemas.event import EventCreate, EventResponse
 from app.services.event_service import create_event
 from app.core.dependencies import get_current_user
 from app.services.event_service import list_upcoming_events
+from typing import Annotated
+from fastapi import Query
+from app.schemas.event import EventSearchFilters
+from app.services.event_service import search_events
 
 
 router = APIRouter(
@@ -39,3 +43,15 @@ def list_events(
     current_user: User = Depends(get_current_user)
 ):
     return list_upcoming_events(db)
+
+
+@router.get(
+    "/search",
+    response_model=list[EventResponse]
+)
+def search(
+    filters: Annotated[EventSearchFilters, Query()],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    return search_events(db, filters)

@@ -1,0 +1,172 @@
+
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+
+from app.models.event import Event
+from app.services.admin_service import create_admin
+
+
+@pytest.fixture
+def admin_headers(client, db_session):
+    create_admin(
+        db=db_session,
+        name="Test Admin",
+        email="admin@example.com",
+        password="AdminPass123"
+    )
+
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "admin@example.com",
+            "password": "AdminPass123"
+        }
+    )
+
+    assert response.status_code == 200
+
+    token = response.json()["access_token"]
+
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def user_headers(client):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Test User",
+            "email": "user@example.com",
+            "password": "UserPass123"
+        }
+    )
+
+    assert response.status_code == 201
+
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "user@example.com",
+            "password": "UserPass123"
+        }
+    )
+
+    assert response.status_code == 200
+
+    token = response.json()["access_token"]
+
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def event_payload():
+    return {
+        "event_code": "EVT001",
+        "name": "Tech Conference",
+        "venue": "Bhubaneswar",
+        "category": "Technology",
+        "event_datetime": (
+            datetime.now(timezone.utc)
+            + timedelta(days=7)
+        ).isoformat(),
+        "ticket_price": "499.99",
+        "seats_available": 100
+    }
+
+
+def test_admin_can_create_event(
+    client, admin_headers, event_payload, db_session
+):
+    response = client.post(
+        "/api/events",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 201
+
+    data = response.json()
+
+    assert data["id"] > 0
+    assert data["event_code"] == "EVT001"
+    assert data["name"] == "Tech Conference"
+    assert data["venue"] == "Bhubaneswar"
+    assert data["category"] == "Technology"
+    assert Decimal(str(data["ticket_price"])) == Decimal("499.99")
+    assert data["seats_available"] == 100
+
+    db_session.expunge_all()
+
+    saved_event = db_session.get(Event, data["id"])
+
+    assert saved_event is not None
+    assert saved_event.event_code == "EVT001"
+    assert saved_event.seats_available == 100
+
+
+def test_regular_user_cannot_create_event(
+    client, user_headers, event_payload
+):
+    response = client.post(
+        "/api/events",
+        json=event_payload,
+        headers=user_headers
+    )
+
+    assert response.status_code == 403
+
+
+def test_unauthenticated_user_cannot_create_event(
+    client, event_payload
+):
+    response = client.post(
+        "/api/events",
+        json=event_payload
+    )
+
+    assert response.status_code == 401
+
+
+def test_duplicate_event_code_rejected(
+    client, admin_headers, event_payload, db_session
+):
+    first_response = client.post(
+        "/api/events",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert first_response.status_code == 201
+
+    second_response = client.post(
+        "/api/events",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert second_response.status_code == 409
+
+    events = db_session.scalars(
+        select(Event).where(
+            Event.event_code == "EVT001"
+        )
+    ).all()
+
+    assert len(events) == 1
+
+
+def test_invalid_event_data_rejected(
+    client, admin_headers, event_payload
+):
+    event_payload["seats_available"] = -10
+
+    response = client.post(
+        "/api/events",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 422

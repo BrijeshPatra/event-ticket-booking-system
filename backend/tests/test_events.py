@@ -446,3 +446,162 @@ def test_unauthenticated_user_cannot_search_events(client):
     response = client.get("/api/events/search")
 
     assert response.status_code == 401
+
+@pytest.fixture
+def existing_event(db_session, event_payload):
+    event = Event(
+        **{
+            **event_payload,
+            "event_datetime": datetime.now(timezone.utc)
+            + timedelta(days=7)
+        }
+    )
+
+    db_session.add(event)
+    db_session.commit()
+    db_session.refresh(event)
+
+    return event
+
+
+def test_admin_can_update_event(
+    client, admin_headers, existing_event,
+    event_payload, db_session
+):
+    event_id = existing_event.id
+
+    event_payload["name"] = "Updated Conference"
+    event_payload["venue"] = "Bangalore"
+    event_payload["ticket_price"] = "799.99"
+
+    response = client.put(
+        f"/api/events/{event_id}",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == event_id
+    assert data["name"] == "Updated Conference"
+    assert data["venue"] == "Bangalore"
+    assert Decimal(str(data["ticket_price"])) == Decimal("799.99")
+
+    db_session.expunge_all()
+
+    saved_event = db_session.get(Event, event_id)
+
+    assert saved_event.name == "Updated Conference"
+    assert saved_event.venue == "Bangalore"
+    assert saved_event.ticket_price == Decimal("799.99")
+
+
+def test_regular_user_cannot_update_event(
+    client, user_headers, existing_event, event_payload
+):
+    response = client.put(
+        f"/api/events/{existing_event.id}",
+        json=event_payload,
+        headers=user_headers
+    )
+
+    assert response.status_code == 403
+
+
+def test_unauthenticated_user_cannot_update_event(
+    client, existing_event, event_payload
+):
+    response = client.put(
+        f"/api/events/{existing_event.id}",
+        json=event_payload
+    )
+
+    assert response.status_code == 401
+
+
+def test_update_nonexistent_event(
+    client, admin_headers, event_payload
+):
+    response = client.put(
+        "/api/events/2147483647",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Event not found"
+
+
+def test_update_duplicate_event_code_rejected(
+    client, admin_headers, existing_event,
+    event_payload, db_session
+):
+    second_event = Event(
+        **{
+            **event_payload,
+            "event_code": "EVT002",
+            "event_datetime": datetime.now(timezone.utc)
+            + timedelta(days=10)
+        }
+    )
+
+    db_session.add(second_event)
+    db_session.commit()
+
+    event_id = existing_event.id
+
+    event_payload["event_code"] = "EVT002"
+
+    response = client.put(
+        f"/api/events/{event_id}",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 409
+
+    db_session.expunge_all()
+
+    saved_event = db_session.get(Event, event_id)
+
+    assert saved_event.event_code == "EVT001"
+
+
+def test_invalid_event_update_rejected(
+    client, admin_headers, existing_event,
+    event_payload, db_session
+):
+    event_id = existing_event.id
+
+    event_payload["ticket_price"] = "-500"
+
+    response = client.put(
+        f"/api/events/{event_id}",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 422
+
+    db_session.expunge_all()
+
+    saved_event = db_session.get(Event, event_id)
+
+    assert saved_event.ticket_price == Decimal("499.99")
+
+
+def test_admin_can_update_event_code(
+    client, admin_headers, existing_event, event_payload
+):
+    event_payload["event_code"] = "UPDATED001"
+
+    response = client.put(
+        f"/api/events/{existing_event.id}",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["event_code"] == "UPDATED001"

@@ -1,5 +1,7 @@
 
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from fastapi import HTTPException, status
 
 from app.models.user import User
 from app.schemas.auth import RegisterRequest
@@ -18,8 +20,21 @@ def register_user(
         role="user"
     )
 
-    db.add(user)
-    db.commit()
+    try:
+        db.add(user)
+        db.commit()
+
+    except IntegrityError as exc:
+        db.rollback()
+
+        if getattr(exc.orig, "sqlstate", None) == "23505":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Email already registered"
+            ) from exc
+
+        raise
+
     db.refresh(user)
 
     return user

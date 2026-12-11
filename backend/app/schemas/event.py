@@ -117,3 +117,12 @@ class EventSearchFilters(BaseModel):
             )
 
         return self
+
+class AddSeatsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    seats: int = Field(
+        gt=0,
+        le=2147483647,
+        strict=True
+    )

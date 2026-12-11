@@ -15,7 +15,9 @@ from app.schemas.event import EventSearchFilters
 from app.services.event_service import search_events
 from fastapi import Path
 from app.services.event_service import update_event
-
+from fastapi import Response
+from app.schemas.event import AddSeatsRequest
+from app.services.event_service import delete_event, add_seats
 router = APIRouter(
     prefix="/api/events",
     tags=["Events"]
@@ -69,3 +71,32 @@ def update(
     admin: User = Depends(require_admin)
 ):
     return update_event(db, event_id, request)
+
+
+@router.delete(
+    "/{event_id}",
+    status_code=status.HTTP_204_NO_CONTENT
+)
+def delete(
+    event_id: Annotated[int, Path(gt=0, le=2147483647)],
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    delete_event(db, event_id)
+
+    return Response(
+        status_code=status.HTTP_204_NO_CONTENT
+    )
+
+
+@router.post(
+    "/{event_id}/add-seats",
+    response_model=EventResponse
+)
+def increase_seats(
+    event_id: Annotated[int, Path(gt=0, le=2147483647)],
+    request: AddSeatsRequest,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    return add_seats(db, event_id, request)

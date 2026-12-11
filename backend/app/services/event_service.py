@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models.event import Event
 from app.schemas.event import EventCreate, EventSearchFilters
 
-
+from app.schemas.event import AddSeatsRequest
 def create_event(
     db: Session,
     request: EventCreate
@@ -157,6 +157,79 @@ def update_event(
                 detail="Event code already exists"
             ) from exc
 
+        raise
+
+    db.refresh(event)
+
+    return event
+
+
+def get_event_for_update(
+    db: Session,
+    event_id: int
+) -> Event:
+
+    statement = (
+        select(Event)
+        .where(Event.id == event_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+    event = db.scalar(statement)
+
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Event not found"
+        )
+
+    return event
+
+
+def delete_event(
+    db: Session,
+    event_id: int
+) -> None:
+
+    event = get_event_for_update(db, event_id)
+
+    try:
+        db.delete(event)
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
+        raise
+
+
+def add_seats(
+    db: Session,
+    event_id: int,
+    request: AddSeatsRequest
+) -> Event:
+
+    event = get_event_for_update(db, event_id)
+
+    updated_seats = (
+        event.seats_available + request.seats
+    )
+
+    if updated_seats > 2147483647:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seat capacity exceeds maximum allowed limit"
+        )
+
+    event.seats_available = updated_seats
+
+    try:
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
         raise
 
     db.refresh(event)

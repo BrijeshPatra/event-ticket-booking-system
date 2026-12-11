@@ -151,3 +151,28 @@ def test_register_email_case_insensitive(client):
     assert second_response.status_code == 409
 
 
+@pytest.mark.parametrize(
+    "invalid_fields",
+    [
+        {"name": "A" * 101},
+        {"password": "A" * 129},
+        {"password": "A" * 7}
+    ]
+)
+def test_register_field_boundaries(client, invalid_fields):
+    payload = {
+        "name": "Test User",
+        "email": "boundary@example.com",
+        "password": "TestPassword123!"
+    }
+
+    payload.update(invalid_fields)
+
+    response = client.post(
+        "/api/auth/register",
+        json=payload
+    )
+
+    assert response.status_code == 422
+
+

@@ -284,3 +284,61 @@ def test_login_invalid_input(client, payload):
     assert response.status_code == 422
 
 
+def test_get_current_user(client):
+    registration_response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Authenticated User",
+            "email": "authenticated@example.com",
+            "password": "TestPassword123!"
+        }
+    )
+
+    assert registration_response.status_code == 201
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "authenticated@example.com",
+            "password": "TestPassword123!"
+        }
+    )
+
+    assert login_response.status_code == 200
+
+    token = login_response.json()["access_token"]
+
+    response = client.get(
+        "/api/auth/me",
+        headers={
+            "Authorization": f"Bearer {token}"
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == registration_response.json()["id"]
+    assert data["name"] == "Authenticated User"
+    assert data["email"] == "authenticated@example.com"
+    assert data["role"] == "user"
+    assert "password" not in data
+    assert "hashed_password" not in data
+
+
+def test_get_current_user_without_token(client):
+    response = client.get("/api/auth/me")
+
+    assert response.status_code == 401
+
+
+def test_get_current_user_with_invalid_token(client):
+    response = client.get(
+        "/api/auth/me",
+        headers={
+            "Authorization": "Bearer invalid-token"
+        }
+    )
+
+    assert response.status_code == 401

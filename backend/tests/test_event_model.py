@@ -4,6 +4,8 @@ from decimal import Decimal
 
 from app.models.event import Event
 from sqlalchemy import select
+import pytest
+from sqlalchemy.exc import IntegrityError
 
 def test_create_event():
     event_datetime = datetime.now(timezone.utc) + timedelta(days=7)
@@ -63,4 +65,68 @@ def test_persist_event(db_session):
     assert saved_event.event_datetime == event_datetime
     assert saved_event.ticket_price == Decimal("999.99")
     assert saved_event.seats_available == 200
+
+
+def build_event(**overrides):
+    data = {
+        "event_code": "EVT003",
+        "name": "Tech Conference",
+        "venue": "Bhubaneswar",
+        "category": "Technology",
+        "event_datetime": datetime.now(timezone.utc)
+        + timedelta(days=7),
+        "ticket_price": Decimal("499.99"),
+        "seats_available": 100
+    }
+
+    data.update(overrides)
+
+    return Event(**data)
+
+
+def test_duplicate_event_code_not_allowed(db_session):
+    event1 = build_event()
+    event2 = build_event()
+
+    db_session.add(event1)
+    db_session.flush()
+
+    db_session.add(event2)
+
+    with pytest.raises(IntegrityError) as exc:
+        db_session.flush()
+
+    assert exc.value.orig.sqlstate == "23505"
+
+
+def test_negative_ticket_price_not_allowed(db_session):
+    event = build_event(
+        ticket_price=Decimal("-100.00")
+    )
+
+    db_session.add(event)
+
+    with pytest.raises(IntegrityError) as exc:
+        db_session.flush()
+
+    assert exc.value.orig.sqlstate == "23514"
+    assert (
+        exc.value.orig.diag.constraint_name
+        == "ck_events_ticket_price"
+    )
+
+
+def test_negative_seats_not_allowed(db_session):
+    event = build_event(seats_available=-10)
+
+    db_session.add(event)
+
+    with pytest.raises(IntegrityError) as exc:
+        db_session.flush()
+
+    assert exc.value.orig.sqlstate == "23514"
+    assert (
+        exc.value.orig.diag.constraint_name
+        == "ck_events_seats_available"
+    )
 

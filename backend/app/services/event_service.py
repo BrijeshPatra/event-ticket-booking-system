@@ -7,9 +7,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.event import Event
-from app.schemas.event import EventCreate, EventSearchFilters
+from app.schemas.event import (
+    EventCreate,
+    EventSearchFilters,
+    AddSeatsRequest
+)
 
-from app.schemas.event import AddSeatsRequest
+
 def create_event(
     db: Session,
     request: EventCreate
@@ -117,16 +121,16 @@ def search_events(
     return list(db.scalars(statement).all())
 
 
-def update_event(
+def get_event_for_update(
     db: Session,
-    event_id: int,
-    request: EventCreate
+    event_id: int
 ) -> Event:
 
     statement = (
         select(Event)
         .where(Event.id == event_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
     event = db.scalar(statement)
@@ -136,6 +140,17 @@ def update_event(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Event not found"
         )
+
+    return event
+
+
+def update_event(
+    db: Session,
+    event_id: int,
+    request: EventCreate
+) -> Event:
+
+    event = get_event_for_update(db, event_id)
 
     for field, value in request.model_dump().items():
         setattr(event, field, value)
@@ -164,29 +179,6 @@ def update_event(
     return event
 
 
-def get_event_for_update(
-    db: Session,
-    event_id: int
-) -> Event:
-
-    statement = (
-        select(Event)
-        .where(Event.id == event_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-
-    event = db.scalar(statement)
-
-    if event is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Event not found"
-        )
-
-    return event
-
-
 def delete_event(
     db: Session,
     event_id: int
@@ -211,9 +203,7 @@ def add_seats(
 
     event = get_event_for_update(db, event_id)
 
-    updated_seats = (
-        event.seats_available + request.seats
-    )
+    updated_seats = event.seats_available + request.seats
 
     if updated_seats > 2147483647:
         db.rollback()

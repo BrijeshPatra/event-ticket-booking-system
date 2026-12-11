@@ -111,3 +111,43 @@ def test_register_missing_field(client, missing_field):
 
     assert response.status_code == 422
 
+
+def test_register_cannot_assign_admin_role(client):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Test User",
+            "email": "admin@example.com",
+            "password": "TestPassword123!",
+            "role": "admin"
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_register_email_case_insensitive(client):
+    payload = {
+        "name": "Test User",
+        "email": "TestUser@example.com",
+        "password": "TestPassword123!"
+    }
+
+    first_response = client.post(
+        "/api/auth/register",
+        json=payload
+    )
+
+    assert first_response.status_code == 201
+    assert first_response.json()["email"] == "testuser@example.com"
+
+    payload["email"] = "TESTUSER@example.com"
+
+    second_response = client.post(
+        "/api/auth/register",
+        json=payload
+    )
+
+    assert second_response.status_code == 409
+
+

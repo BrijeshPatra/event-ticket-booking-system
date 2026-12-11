@@ -13,7 +13,8 @@ from typing import Annotated
 from fastapi import Query
 from app.schemas.event import EventSearchFilters
 from app.services.event_service import search_events
-
+from fastapi import Path
+from app.services.event_service import update_event
 
 router = APIRouter(
     prefix="/api/events",
@@ -55,3 +56,16 @@ def search(
     current_user: User = Depends(get_current_user)
 ):
     return search_events(db, filters)
+
+
+@router.put(
+    "/{event_id}",
+    response_model=EventResponse
+)
+def update(
+    event_id: Annotated[int, Path(gt=0, le=2147483647)],
+    request: EventCreate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    return update_event(db, event_id, request)

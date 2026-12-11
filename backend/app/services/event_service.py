@@ -115,3 +115,50 @@ def search_events(
     )
 
     return list(db.scalars(statement).all())
+
+
+def update_event(
+    db: Session,
+    event_id: int,
+    request: EventCreate
+) -> Event:
+
+    statement = (
+        select(Event)
+        .where(Event.id == event_id)
+        .with_for_update()
+    )
+
+    event = db.scalar(statement)
+
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Event not found"
+        )
+
+    for field, value in request.model_dump().items():
+        setattr(event, field, value)
+
+    try:
+        db.commit()
+
+    except IntegrityError as exc:
+        db.rollback()
+
+        if (
+            getattr(exc.orig, "sqlstate", None) == "23505"
+            and getattr(
+                exc.orig.diag, "constraint_name", None
+            ) == "events_event_code_key"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Event code already exists"
+            ) from exc
+
+        raise
+
+    db.refresh(event)
+
+    return event

@@ -5,9 +5,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     database_url: str = Field(repr=False)
+
     test_database_url: str | None = Field(
         default=None,
         repr=False
+    )
+
+    jwt_secret_key: str = Field(
+        min_length=32,
+        repr=False
+    )
+
+    jwt_algorithm: str = "HS256"
+
+    access_token_expire_minutes: int = Field(
+        default=30,
+        gt=0
     )
 
     model_config = SettingsConfigDict(

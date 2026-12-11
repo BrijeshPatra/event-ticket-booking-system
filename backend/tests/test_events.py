@@ -289,3 +289,160 @@ def test_sold_out_event_is_listed(
 
     assert len(data) == 1
     assert data[0]["seats_available"] == 0
+
+
+@pytest.fixture
+def search_events(db_session):
+    now = datetime.now(timezone.utc)
+
+    events = [
+        Event(
+            event_code="TECH001",
+            name="Tech Conference",
+            venue="Bhubaneswar",
+            category="Technology",
+            event_datetime=now + timedelta(days=5),
+            ticket_price=Decimal("499.99"),
+            seats_available=100
+        ),
+        Event(
+            event_code="MUSIC001",
+            name="Music Festival",
+            venue="Mumbai",
+            category="Music",
+            event_datetime=now + timedelta(days=10),
+            ticket_price=Decimal("999.99"),
+            seats_available=200
+        ),
+        Event(
+            event_code="TECH002",
+            name="Python Workshop",
+            venue="Bhubaneswar",
+            category="Technology",
+            event_datetime=now + timedelta(days=15),
+            ticket_price=Decimal("199.99"),
+            seats_available=50
+        ),
+        Event(
+            event_code="PAST001",
+            name="Old Tech Conference",
+            venue="Bhubaneswar",
+            category="Technology",
+            event_datetime=now - timedelta(days=5),
+            ticket_price=Decimal("299.99"),
+            seats_available=100
+        )
+    ]
+
+    db_session.add_all(events)
+    db_session.commit()
+
+
+@pytest.mark.parametrize(
+    "params, expected_codes",
+    [
+        (
+            {"name": "tech"},
+            {"TECH001"}
+        ),
+        (
+            {"venue": "bhubaneswar"},
+            {"TECH001", "TECH002"}
+        ),
+        (
+            {"category": "technology"},
+            {"TECH001", "TECH002"}
+        ),
+        (
+            {"min_price": "400", "max_price": "1000"},
+            {"TECH001", "MUSIC001"}
+        ),
+        (
+            {"category": "Technology", "max_price": "300"},
+            {"TECH002"}
+        ),
+        (
+            {"name": "Nonexistent Event"},
+            set()
+        ),
+        (
+            {},
+            {"TECH001", "TECH002", "MUSIC001"}
+        )
+    ]
+)
+def test_search_events(
+    client, user_headers, search_events,
+    params, expected_codes
+):
+    response = client.get(
+        "/api/events/search",
+        params=params,
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+
+    actual_codes = {
+        event["event_code"]
+        for event in response.json()
+    }
+
+    assert actual_codes == expected_codes
+
+
+def test_search_events_by_date_range(
+    client, user_headers, search_events
+):
+    now = datetime.now(timezone.utc)
+
+    response = client.get(
+        "/api/events/search",
+        params={
+            "start_date": (
+                now + timedelta(days=4)
+            ).isoformat(),
+            "end_date": (
+                now + timedelta(days=6)
+            ).isoformat()
+        },
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["event_code"] == "TECH001"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"min_price": "-100"},
+        {"max_price": "-100"},
+        {"min_price": "1000", "max_price": "100"},
+        {"start_date": "invalid-date"},
+        {
+            "start_date": "2027-02-01T00:00:00Z",
+            "end_date": "2027-01-01T00:00:00Z"
+        }
+    ]
+)
+def test_invalid_search_filters(
+    client, user_headers, params
+):
+    response = client.get(
+        "/api/events/search",
+        params=params,
+        headers=user_headers
+    )
+
+    assert response.status_code == 422
+
+
+def test_unauthenticated_user_cannot_search_events(client):
+    response = client.get("/api/events/search")
+
+    assert response.status_code == 401

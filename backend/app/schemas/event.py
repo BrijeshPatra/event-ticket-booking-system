@@ -64,3 +64,18 @@ class EventCreate(BaseModel):
         le=2147483647,
         strict=True
     )
+
+
+class EventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_code: str
+    name: str
+    venue: str
+    category: str
+    event_datetime: datetime
+    ticket_price: Decimal
+    seats_available: int
+    created_at: datetime
+    updated_at: datetime

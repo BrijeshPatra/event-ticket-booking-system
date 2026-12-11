@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from app.models.user import User
 from app.core.security import verify_password
-
+import pytest
 
 def test_register_user(client, db_session):
     response = client.post(
@@ -61,3 +61,53 @@ def test_register_duplicate_email(client):
 
     assert second_response.status_code == 409
     assert second_response.json()["detail"] == "Email already registered"
+
+
+@pytest.mark.parametrize(
+    "invalid_fields",
+    [
+        {"email": "invalid-email"},
+        {"password": "123"},
+        {"name": ""},
+        {"name": "   "},
+        {"email": ""},
+        {"password": ""}
+    ]
+)
+def test_register_invalid_input(client, invalid_fields):
+    payload = {
+        "name": "Test User",
+        "email": "validation@example.com",
+        "password": "TestPassword123!"
+    }
+
+    payload.update(invalid_fields)
+
+    response = client.post(
+        "/api/auth/register",
+        json=payload
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "missing_field",
+    ["name", "email", "password"]
+)
+def test_register_missing_field(client, missing_field):
+    payload = {
+        "name": "Test User",
+        "email": "validation@example.com",
+        "password": "TestPassword123!"
+    }
+
+    del payload[missing_field]
+
+    response = client.post(
+        "/api/auth/register",
+        json=payload
+    )
+
+    assert response.status_code == 422
+

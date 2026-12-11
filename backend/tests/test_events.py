@@ -605,3 +605,333 @@ def test_admin_can_update_event_code(
 
     assert response.status_code == 200
     assert response.json()["event_code"] == "UPDATED001"
+
+
+def test_admin_can_delete_event(
+    client, admin_headers, existing_event, db_session
+):
+    event_id = existing_event.id
+
+    response = client.delete(
+        f"/api/events/{event_id}",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+    db_session.expunge_all()
+    assert db_session.get(Event, event_id) is None
+
+
+def test_regular_user_cannot_delete_event(
+    client, user_headers, existing_event, db_session
+):
+    event_id = existing_event.id
+
+    response = client.delete(
+        f"/api/events/{event_id}",
+        headers=user_headers
+    )
+
+    assert response.status_code == 403
+
+    db_session.expunge_all()
+    assert db_session.get(Event, event_id) is not None
+
+
+def test_unauthenticated_user_cannot_delete_event(
+    client, existing_event, db_session
+):
+    event_id = existing_event.id
+
+    response = client.delete(
+        f"/api/events/{event_id}"
+    )
+
+    assert response.status_code == 401
+
+    db_session.expunge_all()
+    assert db_session.get(Event, event_id) is not None
+
+
+def test_delete_nonexistent_event(client, admin_headers):
+    response = client.delete(
+        "/api/events/2147483647",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Event not found"
+
+
+def test_deleted_event_not_in_upcoming_events(
+    client, admin_headers, existing_event
+):
+    event_id = existing_event.id
+
+    response = client.delete(
+        f"/api/events/{event_id}",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 204
+
+    response = client.get(
+        "/api/events",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+
+    assert event_id not in [
+        event["id"] for event in response.json()
+    ]
+
+
+def test_cannot_delete_same_event_twice(
+    client, admin_headers, existing_event
+):
+    event_id = existing_event.id
+
+    first = client.delete(
+        f"/api/events/{event_id}",
+        headers=admin_headers
+    )
+
+    assert first.status_code == 204
+
+    second = client.delete(
+        f"/api/events/{event_id}",
+        headers=admin_headers
+    )
+
+    assert second.status_code == 404
+
+
+def test_admin_can_add_seats(
+    client, admin_headers, existing_event, db_session
+):
+    event_id = existing_event.id
+
+    response = client.post(
+        f"/api/events/{event_id}/add-seats",
+        json={"seats": 50},
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["seats_available"] == 150
+
+    db_session.expunge_all()
+
+    saved_event = db_session.get(Event, event_id)
+    assert saved_event.seats_available == 150
+
+
+def test_regular_user_cannot_add_seats(
+    client, user_headers, existing_event
+):
+    response = client.post(
+        f"/api/events/{existing_event.id}/add-seats",
+        json={"seats": 50},
+        headers=user_headers
+    )
+
+    assert response.status_code == 403
+
+
+def test_unauthenticated_user_cannot_add_seats(
+    client, existing_event
+):
+    response = client.post(
+        f"/api/events/{existing_event.id}/add-seats",
+        json={"seats": 50}
+    )
+
+    assert response.status_code == 401
+
+
+def test_add_seats_to_nonexistent_event(
+    client, admin_headers
+):
+    response = client.post(
+        "/api/events/2147483647/add-seats",
+        json={"seats": 50},
+        headers=admin_headers
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Event not found"
+
+
+@pytest.mark.parametrize("invalid_seats", [
+    0,
+    -10,
+    2.5,
+    True,
+    "50",
+    None,
+    2147483648
+])
+def test_invalid_seat_quantity(
+    client, admin_headers, existing_event,
+    db_session, invalid_seats
+):
+    event_id = existing_event.id
+
+    response = client.post(
+        f"/api/events/{event_id}/add-seats",
+        json={"seats": invalid_seats},
+        headers=admin_headers
+    )
+
+    assert response.status_code == 422
+
+    db_session.expunge_all()
+
+    saved_event = db_session.get(Event, event_id)
+    assert saved_event.seats_available == 100
+
+
+def test_add_seats_to_sold_out_event(
+    client, admin_headers, existing_event, db_session
+):
+    existing_event.seats_available = 0
+    db_session.commit()
+
+    response = client.post(
+        f"/api/events/{existing_event.id}/add-seats",
+        json={"seats": 25},
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["seats_available"] == 25
+
+
+def test_multiple_add_seats_requests(
+    client, admin_headers, existing_event
+):
+    event_id = existing_event.id
+
+    for seats in [20, 30]:
+        response = client.post(
+            f"/api/events/{event_id}/add-seats",
+            json={"seats": seats},
+            headers=admin_headers
+        )
+
+        assert response.status_code == 200
+
+    assert response.json()["seats_available"] == 150
+
+
+def test_add_seats_overflow_rejected(
+    client, admin_headers, existing_event, db_session
+):
+    event_id = existing_event.id
+
+    existing_event.seats_available = 2147483647
+    db_session.commit()
+
+    response = client.post(
+        f"/api/events/{event_id}/add-seats",
+        json={"seats": 1},
+        headers=admin_headers
+    )
+
+    assert response.status_code == 409
+
+    db_session.expunge_all()
+
+    saved_event = db_session.get(Event, event_id)
+    assert saved_event.seats_available == 2147483647
+
+
+def test_missing_seat_quantity(
+    client, admin_headers, existing_event
+):
+    response = client.post(
+        f"/api/events/{existing_event.id}/add-seats",
+        json={},
+        headers=admin_headers
+    )
+
+    assert response.status_code == 422
+
+
+def test_complete_event_lifecycle(
+    client, admin_headers, user_headers, event_payload
+):
+    # 1. Admin creates event
+    response = client.post(
+        "/api/events",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 201
+    event_id = response.json()["id"]
+
+    # 2. User views upcoming events
+    response = client.get(
+        "/api/events",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+    assert event_id in [
+        event["id"] for event in response.json()
+    ]
+
+    # 3. User searches for event
+    response = client.get(
+        "/api/events/search",
+        params={"name": "Tech"},
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == event_id
+
+    # 4. Admin updates event
+    event_payload["name"] = "Advanced Tech Conference"
+
+    response = client.put(
+        f"/api/events/{event_id}",
+        json=event_payload,
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Advanced Tech Conference"
+
+    # 5. Admin adds seats
+    response = client.post(
+        f"/api/events/{event_id}/add-seats",
+        json={"seats": 50},
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["seats_available"] == 150
+
+    # 6. Admin deletes event
+    response = client.delete(
+        f"/api/events/{event_id}",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 204
+
+    # 7. User can no longer find deleted event
+    response = client.get(
+        "/api/events/search",
+        params={"name": "Advanced Tech Conference"},
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []

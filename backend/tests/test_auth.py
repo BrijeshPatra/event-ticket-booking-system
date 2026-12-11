@@ -205,3 +205,82 @@ def test_login_success(client):
     assert data["token_type"] == "bearer"
 
 
+def test_login_incorrect_password(client):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Test User",
+            "email": "wrongpassword@example.com",
+            "password": "TestPassword123!"
+        }
+    )
+
+    assert response.status_code == 201
+
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "wrongpassword@example.com",
+            "password": "IncorrectPassword"
+        }
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password"
+
+
+def test_login_unregistered_email(client):
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "unknown@example.com",
+            "password": "TestPassword123!"
+        }
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password"
+
+
+def test_login_case_insensitive_email(client):
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Test User",
+            "email": "caseuser@example.com",
+            "password": "TestPassword123!"
+        }
+    )
+
+    assert response.status_code == 201
+
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "CASEUSER@example.com",
+            "password": "TestPassword123!"
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["access_token"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"email": "invalid-email", "password": "TestPassword123!"},
+        {"email": "test@example.com", "password": ""},
+        {"email": "test@example.com"},
+        {"password": "TestPassword123!"}
+    ]
+)
+def test_login_invalid_input(client, payload):
+    response = client.post(
+        "/api/auth/login",
+        json=payload
+    )
+
+    assert response.status_code == 422
+
+

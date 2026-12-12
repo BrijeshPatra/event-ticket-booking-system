@@ -832,3 +832,49 @@ def test_cancellation_seat_overflow_protection(
     assert db_session.get(
         Booking, booking_id
     ).status == "confirmed"
+
+
+def test_booking_history_includes_event_details(
+    client,
+    user_headers,
+    booking_event,
+    confirmed_booking
+):
+    response = client.get(
+        "/api/bookings/me",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+
+    bookings = response.json()
+    assert len(bookings) == 1
+
+    event = bookings[0]["event"]
+
+    assert event["id"] == bookings[0]["event_id"]
+    assert event["name"] == "Music Festival"
+    assert event["venue"] == "Bhubaneswar"
+    assert event["category"] == "Music"
+    assert "event_datetime" in event
+
+
+def test_booking_history_preserves_booking_details(
+    client,
+    user_headers,
+    booking_event,
+    confirmed_booking
+):
+    response = client.get(
+        "/api/bookings/me",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+
+    booking = response.json()[0]
+
+    assert booking["tickets"] == 2
+    assert booking["status"] == "confirmed"
+    assert float(booking["total_price"]) == 1000.0
+    assert "booked_at" in booking

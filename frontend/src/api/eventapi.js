@@ -21,3 +21,30 @@ export async function searchEvents(filters) {
 
   return response.data
 }
+
+export async function createEvent(event) {
+  const response = await apiClient.post('/events', event)
+  return response.data
+}
+
+export async function updateEvent(eventId, event) {
+  const response = await apiClient.put(
+    `/events/${eventId}`,
+    event
+  )
+
+  return response.data
+}
+
+export async function deleteEvent(eventId) {
+  await apiClient.delete(`/events/${eventId}`)
+}
+
+export async function addSeats(eventId, seats) {
+  const response = await apiClient.post(
+    `/events/${eventId}/add-seats`,
+    { seats }
+  )
+
+  return response.data
+}

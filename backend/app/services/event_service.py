@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.event import Event
+from app.models.booking import Booking
 from app.schemas.event import (
     EventCreate,
     EventSearchFilters,
@@ -144,18 +145,27 @@ def get_event_for_update(
     return event
 
 
+
 def update_event(
     db: Session,
     event_id: int,
     request: EventCreate
 ) -> Event:
 
-    event = get_event_for_update(db, event_id)
-
-    for field, value in request.model_dump().items():
-        setattr(event, field, value)
-
     try:
+        event = get_event_for_update(db, event_id)
+
+        if request.seats_available != event.seats_available:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Use the add-seats endpoint to modify seat inventory"
+            )
+
+        for field, value in request.model_dump(
+            exclude={"seats_available"}
+        ).items():
+            setattr(event, field, value)
+
         db.commit()
 
     except IntegrityError as exc:
@@ -174,9 +184,14 @@ def update_event(
 
         raise
 
+    except Exception:
+        db.rollback()
+        raise
+
     db.refresh(event)
 
     return event
+
 
 
 def delete_event(
@@ -184,15 +199,28 @@ def delete_event(
     event_id: int
 ) -> None:
 
-    event = get_event_for_update(db, event_id)
-
     try:
+        event = get_event_for_update(db, event_id)
+
+        booking_exists = db.scalar(
+            select(Booking.id)
+            .where(Booking.event_id == event_id)
+            .limit(1)
+        )
+
+        if booking_exists is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot delete an event with existing bookings"
+            )
+
         db.delete(event)
         db.commit()
 
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
+
 
 
 def add_seats(
@@ -201,24 +229,37 @@ def add_seats(
     request: AddSeatsRequest
 ) -> Event:
 
-    event = get_event_for_update(db, event_id)
+    try:
+        event = get_event_for_update(db, event_id)
 
-    updated_seats = event.seats_available + request.seats
-
-    if updated_seats > 2147483647:
-        db.rollback()
-
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Seat capacity exceeds maximum allowed limit"
+        reserved_tickets = db.scalar(
+            select(
+                func.coalesce(
+                    func.sum(Booking.tickets), 0
+                )
+            ).where(
+                Booking.event_id == event_id,
+                Booking.status == "confirmed"
+            )
         )
 
-    event.seats_available = updated_seats
+        total_capacity = (
+            event.seats_available
+            + reserved_tickets
+            + request.seats
+        )
 
-    try:
+        if total_capacity > 2147483647:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Seat capacity exceeds maximum allowed limit"
+            )
+
+        event.seats_available += request.seats
+
         db.commit()
 
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
 

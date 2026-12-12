@@ -19,7 +19,8 @@ def test_engine():
 
     engine = create_engine(
         settings.test_database_url,
-        pool_pre_ping=True
+        pool_pre_ping=True,
+        hide_parameters=True
     )
 
     try:

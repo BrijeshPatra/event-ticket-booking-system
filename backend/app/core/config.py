@@ -1,7 +1,7 @@
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
+from typing import Literal
 
 class Settings(BaseSettings):
     database_url: str = Field(repr=False)
@@ -16,7 +16,7 @@ class Settings(BaseSettings):
         repr=False
     )
 
-    jwt_algorithm: str = "HS256"
+    jwt_algorithm: Literal["HS256"] = "HS256"
 
     access_token_expire_minutes: int = Field(
         default=30,

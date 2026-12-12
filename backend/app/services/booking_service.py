@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.booking import Booking
 from app.schemas.booking import BookingRequest
@@ -56,6 +56,7 @@ def book_event(
     return booking
 
 
+
 def get_my_bookings(
     db: Session,
     user_id: int
@@ -63,6 +64,7 @@ def get_my_bookings(
 
     statement = (
         select(Booking)
+        .options(selectinload(Booking.event))
         .where(Booking.user_id == user_id)
         .order_by(
             Booking.booked_at.desc(),

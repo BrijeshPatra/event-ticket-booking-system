@@ -7,7 +7,10 @@ from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User
-from app.schemas.booking import BookingResponse
+from app.schemas.booking import (
+    BookingResponse,
+    BookingHistoryResponse
+)
 from app.services.booking_service import (
     get_my_bookings,
     cancel_booking
@@ -22,7 +25,7 @@ router = APIRouter(
 
 @router.get(
     "/me",
-    response_model=list[BookingResponse]
+    response_model=list[BookingHistoryResponse]
 )
 def my_bookings(
     db: Session = Depends(get_db),

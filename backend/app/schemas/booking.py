@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from decimal import Decimal
 
@@ -24,3 +25,17 @@ class BookingResponse(BaseModel):
     total_price: Decimal
     booked_at: datetime
     status: str
+
+
+class BookingEventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    venue: str
+    category: str
+    event_datetime: datetime
+
+
+class BookingHistoryResponse(BookingResponse):
+    event: BookingEventResponse

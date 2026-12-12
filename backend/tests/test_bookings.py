@@ -575,3 +575,89 @@ def test_invalid_cancellation_booking_id(
 
     assert response.status_code == 422
 
+
+def test_booking_transaction_rollback(
+    client, user_headers, booking_event,
+    db_session, monkeypatch
+):
+    from app.services.booking_service import book_event
+    from app.schemas.booking import BookingRequest
+    from app.models.user import User
+
+    event_id = booking_event.id
+
+    user = db_session.scalar(
+        select(User).where(
+            User.email == "booking@example.com"
+        )
+    )
+
+    user_id = user.id
+
+    def failing_commit():
+        db_session.flush()
+        raise RuntimeError("Simulated database failure")
+
+    monkeypatch.setattr(
+        db_session, "commit", failing_commit
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Simulated database failure"
+    ):
+        book_event(
+            db_session,
+            event_id,
+            user_id,
+            BookingRequest(tickets=2)
+        )
+
+    db_session.expunge_all()
+
+    event = db_session.get(Event, event_id)
+
+    booking_count = db_session.scalar(
+        select(func.count())
+        .select_from(Booking)
+        .where(Booking.event_id == event_id)
+    )
+
+    assert event.seats_available == 100
+    assert booking_count == 0
+
+
+def test_cancellation_transaction_rollback(
+    confirmed_booking, db_session, monkeypatch
+):
+    from app.services.booking_service import cancel_booking
+
+    booking_id = confirmed_booking["id"]
+    event_id = confirmed_booking["event_id"]
+    user_id = confirmed_booking["user_id"]
+
+    def failing_commit():
+        db_session.flush()
+        raise RuntimeError("Simulated database failure")
+
+    monkeypatch.setattr(
+        db_session, "commit", failing_commit
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Simulated database failure"
+    ):
+        cancel_booking(
+            db_session,
+            booking_id,
+            user_id
+        )
+
+    db_session.expunge_all()
+
+    booking = db_session.get(Booking, booking_id)
+    event = db_session.get(Event, event_id)
+
+    assert booking.status == "confirmed"
+    assert event.seats_available == 98

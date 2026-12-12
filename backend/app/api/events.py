@@ -18,6 +18,8 @@ from app.services.event_service import update_event
 from fastapi import Response
 from app.schemas.event import AddSeatsRequest
 from app.services.event_service import delete_event, add_seats
+from app.schemas.booking import BookingRequest, BookingResponse
+from app.services.booking_service import book_event
 router = APIRouter(
     prefix="/api/events",
     tags=["Events"]
@@ -100,3 +102,21 @@ def increase_seats(
     admin: User = Depends(require_admin)
 ):
     return add_seats(db, event_id, request)
+
+@router.post(
+    "/{event_id}/book",
+    response_model=BookingResponse,
+    status_code=status.HTTP_201_CREATED
+)
+def book(
+    event_id: Annotated[int, Path(gt=0, le=2147483647)],
+    request: BookingRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    return book_event(
+        db,
+        event_id,
+        current_user.id,
+        request
+    )

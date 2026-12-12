@@ -1,15 +1,22 @@
 
+from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
-from fastapi import HTTPException, status
 
 from app.models.user import User
-from app.schemas.auth import RegisterRequest
-from app.core.security import hash_password
+from app.schemas.auth import RegisterRequest, LoginRequest
+from app.core.security import (
+    hash_password,
+    verify_password,
+    create_access_token
+)
 
-from sqlalchemy import select
-from app.schemas.auth import LoginRequest
-from app.core.security import verify_password, create_access_token
+
+DUMMY_PASSWORD_HASH = hash_password(
+    "dummy-password-for-timing-protection"
+)
+
 
 def register_user(
     db: Session,
@@ -43,15 +50,29 @@ def register_user(
     return user
 
 
-def login_user(db: Session, request: LoginRequest) -> str:
+def login_user(
+    db: Session,
+    request: LoginRequest
+) -> str:
+
     user = db.scalar(
-        select(User).where(User.email == request.email)
+        select(User).where(
+            User.email == request.email
+        )
     )
 
-    if user is None or not verify_password(
-        request.password,
+    hashed_password = (
         user.hashed_password
-    ):
+        if user is not None
+        else DUMMY_PASSWORD_HASH
+    )
+
+    password_valid = verify_password(
+        request.password,
+        hashed_password
+    )
+
+    if user is None or not password_valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",

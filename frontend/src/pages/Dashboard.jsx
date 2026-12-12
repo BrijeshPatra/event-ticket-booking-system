@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef } from 'react'
 import { Sparkles } from 'lucide-react'
 
-import { getEvents, searchEvents } from '../api/eventApi'
+import { getEvents, searchEvents } from '../api/eventapi'
+import BookingModal from '../components/bookings/BookingModal'
+import { formatPrice } from '../utils/formatters'
 import EventCard from '../components/events/EventCard'
 import EventFilters from '../components/events/EventFilters'
 import LoadingSpinner from '../components/common/LoadingSpinner'
@@ -13,9 +15,11 @@ export default function Dashboard() {
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [selectedEvent, setSelectedEvent] = useState(null)
 
   const requestId = useRef(0)
+  const activeFilters = useRef(null)
 
   useEffect(() => {
     const id = ++requestId.current
@@ -50,8 +54,11 @@ export default function Dashboard() {
   async function fetchEvents(filters = null) {
     const id = ++requestId.current
 
+    activeFilters.current = filters
+
     setLoading(true)
     setError('')
+    setSuccess('')
     setSelectedEvent(null)
 
     try {
@@ -73,6 +80,16 @@ export default function Dashboard() {
         setLoading(false)
       }
     }
+  }
+
+  function handleBookingSuccess(booking) {
+    setSelectedEvent(null)
+
+    fetchEvents(activeFilters.current)
+
+    setSuccess(
+      `Booking confirmed! ${booking.tickets} ticket(s) booked. Total: ${formatPrice(booking.total_price)}.`
+    )
   }
 
   return (
@@ -129,21 +146,28 @@ export default function Dashboard() {
 
         {error && (
           <button
-            onClick={() => fetchEvents()}
+            onClick={() => fetchEvents(activeFilters.current)}
             className="rounded-lg bg-violet-600 px-5 py-2 text-white"
           >
             Try again
           </button>
         )}
 
-        {selectedEvent && (
+        {success && (
           <div
             role="status"
-            className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-violet-700"
+            className="rounded-xl border border-green-200 bg-green-50 p-4 text-green-700"
           >
-            Selected: {selectedEvent.name}.
-            Booking functionality is coming next.
+            {success}
           </div>
+        )}
+
+        {selectedEvent && (
+          <BookingModal
+            event={selectedEvent}
+            onClose={() => setSelectedEvent(null)}
+            onSuccess={handleBookingSuccess}
+          />
         )}
 
         {loading ? (

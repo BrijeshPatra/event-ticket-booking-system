@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import apiClient from '../api/axios'
-import { getEvents, searchEvents } from '../api/eventApi'
+import { getEvents, searchEvents } from '../api/eventapi'
 
 vi.mock('../api/axios', () => ({
   default: {

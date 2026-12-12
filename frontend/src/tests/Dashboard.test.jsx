@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Dashboard from '../pages/Dashboard'
-import { getEvents, searchEvents } from '../api/eventApi'
+import { getEvents, searchEvents } from '../api/eventapi'
 
-vi.mock('../api/eventApi', () => ({
+vi.mock('../api/eventapi', () => ({
   getEvents: vi.fn(),
   searchEvents: vi.fn(),
 }))

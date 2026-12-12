@@ -1,17 +1,44 @@
+import { Routes, Route } from 'react-router-dom'
+import AuthProvider from './context/AuthProvider'
+import ProtectedRoute from './routes/ProtectedRoute'
+import AdminRoute from './routes/AdminRoute'
+import AppLayout from './components/layout/AppLayout'
+
+import Login from './pages/Login'
+import Register from './pages/Register'
+import Dashboard from './pages/Dashboard'
+import MyBookings from './pages/MyBookings'
+import AdminDashboard from './pages/AdminDashboard'
+import NotFound from './pages/NotFound'
 
 function App() {
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-950">
-      <div className="text-center">
-        <h1 className="text-5xl font-bold text-violet-400">
-          Evently
-        </h1>
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
 
-        <p className="mt-4 text-lg text-slate-300">
-          Discover. Book. Experience.
-        </p>
-      </div>
-    </main>
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<Dashboard />} />
+
+            <Route
+              path="/my-bookings"
+              element={<MyBookings />}
+            />
+
+            <Route element={<AdminRoute />}>
+              <Route
+                path="/admin"
+                element={<AdminDashboard />}
+              />
+            </Route>
+          </Route>
+        </Route>
+
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </AuthProvider>
   )
 }
 

@@ -1,7 +1,9 @@
 
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import Literal
+
 
 class Settings(BaseSettings):
     database_url: str = Field(repr=False)
@@ -21,6 +23,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(
         default=30,
         gt=0
+    )
+
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173"]
     )
 
     model_config = SettingsConfigDict(

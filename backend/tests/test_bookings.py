@@ -661,3 +661,174 @@ def test_cancellation_transaction_rollback(
 
     assert booking.status == "confirmed"
     assert event.seats_available == 98
+
+
+@pytest.fixture
+def booking_admin_headers(client, db_session):
+    from app.services.admin_service import create_admin
+
+    create_admin(
+        db_session,
+        name="Booking Admin",
+        email="bookingadmin@example.com",
+        password="AdminPass123"
+    )
+
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "bookingadmin@example.com",
+            "password": "AdminPass123"
+        }
+    )
+
+    assert response.status_code == 200
+
+    return {
+        "Authorization":
+        f"Bearer {response.json()['access_token']}"
+    }
+
+
+def test_cannot_delete_event_with_bookings(
+    client, booking_admin_headers,
+    confirmed_booking, db_session
+):
+    event_id = confirmed_booking["event_id"]
+
+    response = client.delete(
+        f"/api/events/{event_id}",
+        headers=booking_admin_headers
+    )
+
+    assert response.status_code == 409
+
+    db_session.expunge_all()
+
+    assert db_session.get(Event, event_id) is not None
+
+    assert db_session.get(
+        Booking, confirmed_booking["id"]
+    ) is not None
+
+
+def test_cannot_delete_event_with_cancelled_bookings(
+    client, booking_admin_headers,
+    user_headers, confirmed_booking, db_session
+):
+    booking_id = confirmed_booking["id"]
+    event_id = confirmed_booking["event_id"]
+
+    response = client.post(
+        f"/api/bookings/{booking_id}/cancel",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+
+    response = client.delete(
+        f"/api/events/{event_id}",
+        headers=booking_admin_headers
+    )
+
+    assert response.status_code == 409
+
+    db_session.expunge_all()
+
+    assert db_session.get(Event, event_id) is not None
+
+    assert db_session.get(
+        Booking, booking_id
+    ).status == "cancelled"
+
+
+def test_update_cannot_overwrite_reserved_inventory(
+    client, booking_admin_headers,
+    confirmed_booking, db_session
+):
+    event_id = confirmed_booking["event_id"]
+
+    event = db_session.get(Event, event_id)
+
+    payload = {
+        "event_code": event.event_code,
+        "name": "Updated Music Festival",
+        "venue": event.venue,
+        "category": event.category,
+        "event_datetime": event.event_datetime.isoformat(),
+        "ticket_price": str(event.ticket_price),
+        "seats_available": 100
+    }
+
+    response = client.put(
+        f"/api/events/{event_id}",
+        json=payload,
+        headers=booking_admin_headers
+    )
+
+    assert response.status_code == 409
+
+    db_session.expunge_all()
+
+    saved_event = db_session.get(Event, event_id)
+
+    assert saved_event.seats_available == 98
+    assert saved_event.name == "Music Festival"
+
+
+def test_add_seats_considers_reserved_tickets(
+    client, booking_admin_headers,
+    confirmed_booking, db_session
+):
+    event_id = confirmed_booking["event_id"]
+
+    event = db_session.get(Event, event_id)
+
+    event.seats_available = 2147483645
+
+    db_session.commit()
+
+    response = client.post(
+        f"/api/events/{event_id}/add-seats",
+        json={"seats": 1},
+        headers=booking_admin_headers
+    )
+
+    assert response.status_code == 409
+
+    db_session.expunge_all()
+
+    assert db_session.get(
+        Event, event_id
+    ).seats_available == 2147483645
+
+
+def test_cancellation_seat_overflow_protection(
+    client, user_headers,
+    confirmed_booking, db_session
+):
+    booking_id = confirmed_booking["id"]
+    event_id = confirmed_booking["event_id"]
+
+    event = db_session.get(Event, event_id)
+
+    event.seats_available = 2147483647
+
+    db_session.commit()
+
+    response = client.post(
+        f"/api/bookings/{booking_id}/cancel",
+        headers=user_headers
+    )
+
+    assert response.status_code == 409
+
+    db_session.expunge_all()
+
+    assert db_session.get(
+        Event, event_id
+    ).seats_available == 2147483647
+
+    assert db_session.get(
+        Booking, booking_id
+    ).status == "confirmed"
